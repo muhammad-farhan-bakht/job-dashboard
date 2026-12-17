@@ -190,6 +190,7 @@ function renderSettings() {
   f.remote_worldwide.checked = s.locations?.remote_worldwide !== false;
   f.keep_onsite_with_relocation.checked = s.locations?.keep_onsite_with_relocation !== false;
   f.blocklist.value = (s.blocklist || []).join("\n");
+  f.blocked_countries.value = (s.blocked_countries || []).join("\n");
 }
 
 // ------------------------------------------------------------ detail dialog
@@ -265,6 +266,7 @@ async function saveSettings(ev) {
     s.locations = { ...(s.locations || {}), remote_worldwide: f.remote_worldwide.checked, keep_onsite_with_relocation: f.keep_onsite_with_relocation.checked };
     s.languages = { japanese: f.japanese.value, arabic: f.arabic.value };
     s.blocklist = f.blocklist.value.split("\n").map((x) => x.trim()).filter(Boolean);
+    s.blocked_countries = f.blocked_countries.value.split("\n").map((x) => x.trim()).filter(Boolean);
     state.settingsSha = await writeJson("config/settings.json", s, fresh.sha, "Settings updated from dashboard");
     state.settings = s;
     msg.textContent = "Saved. The next search uses these settings.";
