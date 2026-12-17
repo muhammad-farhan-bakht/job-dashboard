@@ -3,6 +3,10 @@
 const STATUSES = ["Found", "Ready to apply", "Applied", "Interview", "Offer", "Rejected", "Skipped", "Needs attention"];
 const LEVELS = ["none", "basic", "conversational", "business", "native"];
 const API = "https://api.github.com";
+const APP_LABEL = {
+  dry_run_ok: "Form filled (dry run)", submitted: "Submitted", needs_answers: "Needs answers",
+  manual: "Apply yourself", needs_attention: "Check form", error: "Apply error",
+};
 
 const state = {
   token: localStorage.getItem("jh_token") || "",
@@ -12,6 +16,7 @@ const state = {
   settings: null, settingsSha: null,
   runs: [],
   tailored: {},
+  applications: {},
   current: null,
 };
 
@@ -71,13 +76,15 @@ async function writeJson(path, value, sha, message) {
 
 async function loadAll() {
   $("#loading").hidden = false;
-  const [jobs, status, settings, runs, tailored] = await Promise.all([
+  const [jobs, status, settings, runs, tailored, applications] = await Promise.all([
     readRaw("data/jobs.json"),
     readWithSha("data/status.json"),
     readWithSha("config/settings.json"),
     readRaw("data/run-log.json").catch(() => []),
     readRaw("data/tailored.json").catch(() => ({})),
+    readRaw("data/applications.json").catch(() => ({})),
   ]);
+  state.applications = applications || {};
   state.tailored = tailored || {};
   state.jobs = jobs;
   state.status = status.value; state.statusSha = status.sha;
@@ -105,6 +112,7 @@ function card(j) {
     j.region_label && `<span class="tag region-${esc(j.region)}">${esc(j.region_label)}</span>`,
     isFlutter(j) && `<span class="tag flutter">Flutter</span>`,
     state.tailored[j.id] && `<span class="tag ready">Resume ready</span>`,
+    state.applications[j.id] && `<span class="tag app-${esc(state.applications[j.id].result)}">${esc(APP_LABEL[state.applications[j.id].result] || state.applications[j.id].result)}</span>`,
     j.salary && `<span class="tag">${esc(j.salary)}</span>`,
     !j.open && `<span class="tag closed">No longer listed</span>`,
   ].filter(Boolean).join("");
@@ -195,6 +203,11 @@ function renderSettings() {
   f.keep_onsite_with_relocation.checked = s.locations?.keep_onsite_with_relocation !== false;
   f.blocklist.value = (s.blocklist || []).join("\n");
   f.blocked_countries.value = (s.blocked_countries || []).join("\n");
+  const ap = s.apply || {}; const a = ap.answers || {};
+  f.apply_mode.value = ap.mode || "dry_run";
+  ["start_date", "notice_period", "salary_pakistan", "salary_international", "relocation", "sponsorship_remote",
+    "sponsorship_relocation", "phone", "email", "years_experience"].forEach((k) => { if (a[k] != null) f[k].value = a[k]; });
+  f.custom.value = Object.entries(ap.custom || {}).map(([q, v]) => `${q} = ${v}`).join("\n");
 }
 
 // ------------------------------------------------------------ detail dialog
@@ -221,6 +234,7 @@ async function openDetail(id) {
     : (statusOf(j) === "Ready to apply"
       ? `<p class="muted small-text">Tailored resume and cover letter will be made in the next daily run (10:07 AM or 6:07 PM Karachi time).</p>`
       : `<p class="muted small-text">Set this job to "Ready to apply" to get a tailored resume and cover letter.</p>`);
+  renderApply(id);
   $("#d-status").innerHTML = STATUSES.map((s) => `<option>${s}</option>`).join("");
   $("#d-status").value = statusOf(j);
   $("#d-notes").value = rec.notes || "";
@@ -234,6 +248,25 @@ async function openDetail(id) {
   } catch {
     $("#d-desc").textContent = "Description not available.";
   }
+}
+
+function renderApply(id) {
+  const box = $("#d-apply");
+  const a = state.applications[id];
+  if (!a) { box.hidden = true; box.innerHTML = ""; return; }
+  box.hidden = false;
+  const missing = (a.missing || []).length
+    ? `<p><b>Questions with no saved answer:</b></p><ul>${a.missing.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>
+       <p class="muted small-text">Add answers in Settings → "Answers to other questions", as: question = answer. The next run fills them in.</p>` : "";
+  const filled = (a.filled || []).length
+    ? `<details><summary>What was filled (${a.filled.length})</summary><ul>${a.filled.map((x) =>
+        `<li>${esc(x.question)}: <b>${esc(x.answer)}</b>${x.error ? ` <span class="error">(failed: ${esc(x.error)})</span>` : ""}</li>`).join("")}</ul></details>` : "";
+  box.innerHTML = `<b>Application: ${esc(APP_LABEL[a.result] || a.result)}</b> <span class="muted small-text">${esc((a.at || "").slice(0, 16).replace("T", " "))} UTC</span>
+    <p class="muted small-text">${esc(a.reason || "")}</p>
+    <div class="row wrap">
+      ${a.form_url ? `<a class="button ghost small" href="${esc(a.form_url)}" target="_blank" rel="noopener">Open the form</a>` : ""}
+      ${a.screenshot ? `<button class="ghost small" data-shot="${esc(a.screenshot)}">Show screenshot</button>` : ""}
+    </div>${missing}${filled}<div class="shot"></div>`;
 }
 
 async function saveStatus() {
@@ -281,6 +314,15 @@ async function saveSettings(ev) {
     s.languages = { japanese: f.japanese.value, arabic: f.arabic.value };
     s.blocklist = f.blocklist.value.split("\n").map((x) => x.trim()).filter(Boolean);
     s.blocked_countries = f.blocked_countries.value.split("\n").map((x) => x.trim()).filter(Boolean);
+    s.apply = s.apply || {}; s.apply.answers = s.apply.answers || {};
+    if (f.apply_mode.value === "live" && s.apply.mode !== "live" &&
+        !confirm("Live mode submits real applications to companies. Turn it on?")) { f.apply_mode.value = s.apply.mode || "dry_run"; }
+    s.apply.mode = f.apply_mode.value;
+    ["start_date", "notice_period", "salary_pakistan", "salary_international", "relocation", "sponsorship_remote",
+      "sponsorship_relocation", "phone", "email", "years_experience"].forEach((k) => { s.apply.answers[k] = f[k].value.trim(); });
+    s.apply.custom = Object.fromEntries(f.custom.value.split("\n").map((l) => l.split(/\s=\s|=/)).filter((x) => x.length >= 2)
+      .map(([q, ...v]) => [q.trim(), v.join("=").trim()]).filter(([q, v]) => q && v));
+    s.apply.updated = new Date().toISOString();
     state.settingsSha = await writeJson("config/settings.json", s, fresh.sha, "Settings updated from dashboard");
     state.settings = s;
     msg.textContent = "Saved. The next search uses these settings.";
@@ -366,6 +408,18 @@ $("#d-files").addEventListener("click", async (ev) => {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (e) {
     alertBox(`Could not download (${e.message}).`);
+  } finally { btn.disabled = false; }
+});
+$("#d-apply").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("button[data-shot]");
+  if (!btn) return;
+  btn.disabled = true;
+  try {
+    const res = await gh(`/repos/${state.repo}/contents/${btn.dataset.shot}?t=${Date.now()}`, { headers: { Accept: "application/vnd.github.raw+json" } });
+    const url = URL.createObjectURL(new Blob([await res.blob()], { type: "image/jpeg" }));
+    $("#d-apply .shot").innerHTML = `<img src="${url}" alt="Screenshot of the filled form">`;
+  } catch (e) {
+    alertBox(`Could not load the screenshot (${e.message}).`);
   } finally { btn.disabled = false; }
 });
 function alertBox(msg) { $("#d-msg").textContent = msg; }

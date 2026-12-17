@@ -100,3 +100,9 @@ dialog h3 { margin-top: 1.25rem; }
   .job { flex-direction: column; }
   .job-side { align-items: flex-start; text-align: left; flex-direction: row; flex-wrap: wrap; }
 }
+
+#d-apply ul { margin: 4px 0 8px 18px; padding: 0; }
+#d-apply .shot img { width: 100%; border: 1px solid #e2e8f0; border-radius: 6px; margin-top: 8px; }
+.tag.app-dry_run_ok, .tag.app-submitted { background: #dcfce7; color: #166534; }
+.tag.app-needs_answers, .tag.app-needs_attention, .tag.app-error { background: #fef3c7; color: #92400e; }
+.tag.app-manual { background: #e0e7ff; color: #3730a3; }

@@ -68,7 +68,7 @@
     <section id="view-ready" class="view" hidden>
       <div class="panel">
         <h2>Ready to apply</h2>
-        <p class="muted">LinkedIn Easy Apply, Indeed and blocked portal jobs will wait here with a tailored resume and answers ready once phases 2 and 3 are built. For now, any job you set to "Ready to apply" shows here.</p>
+        <p class="muted">Jobs you set to "Ready to apply". Each gets a tailored resume and cover letter, then the form is filled automatically on Greenhouse, Lever, Ashby and Workable. Other sites (LinkedIn Easy Apply, Indeed, Bayt, company sites) show "Apply yourself" with the files ready.</p>
       </div>
       <div id="ready-list" class="list"></div>
     </section>
@@ -108,6 +108,32 @@
           <textarea name="blocked_countries" rows="3"></textarea></label>
         <label>Companies to never apply to (one per line)
           <textarea name="blocklist" rows="5"></textarea></label>
+        <fieldset>
+          <legend>Applying</legend>
+          <label>Mode <select name="apply_mode">
+            <option value="dry_run">Dry run: fill the forms, never submit</option>
+            <option value="live">Live: submit applications</option>
+          </select></label>
+          <p class="muted">Forms are filled at 11:37 AM and 7:37 PM Karachi time for jobs set to "Ready to apply" that have a tailored resume.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Saved answers for application forms</legend>
+          <label>Earliest start date <select name="start_date">
+            <option>Immediately</option><option>1 week</option><option>2 weeks</option><option>1 month</option>
+          </select></label>
+          <label>Notice period <input name="notice_period"></label>
+          <label>Expected salary, jobs in Pakistan <input name="salary_pakistan"></label>
+          <label>Expected salary, other countries and remote <input name="salary_international"></label>
+          <label>Open to relocation <select name="relocation"><option>Yes</option><option>No</option></select></label>
+          <label>Need visa sponsorship for remote jobs? <select name="sponsorship_remote"><option>No</option><option>Yes</option></select></label>
+          <label>Need visa sponsorship to relocate? <select name="sponsorship_relocation"><option>Yes</option><option>No</option></select></label>
+          <label>Phone <input name="phone"></label>
+          <label>Email <input name="email" type="email"></label>
+          <label>Years of experience <input name="years_experience"></label>
+          <label>Answers to other questions (one per line: question = answer)
+            <textarea name="custom" rows="6" placeholder="Are you legally authorized to work in the United States? = No"></textarea></label>
+          <p class="muted">When a form asks something with no saved answer, the job is flagged "Needs answers" with the question, so you can add it here.</p>
+        </fieldset>
         <button type="submit">Save settings</button>
         <p id="settings-msg" class="muted"></p>
       </form>
@@ -126,6 +152,7 @@
     </div>
     <div class="row wrap" id="d-links"></div>
     <div id="d-files" class="files"></div>
+    <div id="d-apply" class="files" hidden></div>
     <div class="row wrap">
       <label>Status <select id="d-status"></select></label>
     </div>
