@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Job Hunter</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%233ddc84'/><text x='16' y='22' font-size='16' text-anchor='middle' font-family='Arial' font-weight='700' fill='%23062b17'>JH</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">JH</span> Job Hunter</div>
+    <nav id="tabs" hidden>
+      <button data-tab="jobs" class="active">Jobs</button>
+      <button data-tab="ready">Ready to apply</button>
+      <button data-tab="stats">Stats</button>
+      <button data-tab="settings">Settings</button>
+    </nav>
+    <button id="signout" class="ghost small" hidden>Sign out</button>
+  </header>
+
+  <main>
+    <section id="login" class="panel narrow" hidden>
+      <h1>Sign in</h1>
+      <p>This page holds no data. It reads your private <code>job-hunter</code> repository with a key that stays in this browser only.</p>
+      <ol class="steps">
+        <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub: new fine-grained token</a>.</li>
+        <li>Name it <b>Job Hunter dashboard</b>, set an expiry (for example 1 year).</li>
+        <li>Repository access: <b>Only select repositories</b>, then pick <b>job-hunter</b>.</li>
+        <li>Permissions: <b>Contents: Read and write</b>. Optional, for the "Run search now" button: <b>Actions: Read and write</b>.</li>
+        <li>Generate, copy it, and paste it below.</li>
+      </ol>
+      <form id="login-form">
+        <label>Token <input id="token" type="password" autocomplete="off" placeholder="github_pat_..." required></label>
+        <details><summary>Repository (change only if you renamed it)</summary>
+          <label>Owner/name <input id="repo" value="muhammad-farhan-bakht/job-hunter"></label>
+        </details>
+        <button type="submit">Sign in</button>
+        <p id="login-error" class="error" hidden></p>
+      </form>
+    </section>
+
+    <section id="view-jobs" class="view" hidden>
+      <div class="toolbar">
+        <input id="q" type="search" placeholder="Search title, company, location">
+        <select id="f-status"></select>
+        <select id="f-region">
+          <option value="">All places</option>
+          <option value="worldwide">Remote</option>
+          <option value="saudi">Saudi Arabia</option>
+          <option value="japan">Japan</option>
+          <option value="relocation">Relocation</option>
+          <option value="restricted">Remote, region-locked</option>
+          <option value="onsite">On-site elsewhere</option>
+        </select>
+        <select id="f-role">
+          <option value="">All roles</option>
+          <option value="android">Android / Kotlin</option>
+          <option value="flutter">Flutter</option>
+        </select>
+        <label class="check"><input id="f-open" type="checkbox" checked> Still listed</label>
+      </div>
+      <p id="count" class="muted"></p>
+      <div id="job-list" class="list"></div>
+    </section>
+
+    <section id="view-ready" class="view" hidden>
+      <div class="panel">
+        <h2>Ready to apply</h2>
+        <p class="muted">LinkedIn Easy Apply, Indeed and blocked portal jobs will wait here with a tailored resume and answers ready once phases 2 and 3 are built. For now, any job you set to "Ready to apply" shows here.</p>
+      </div>
+      <div id="ready-list" class="list"></div>
+    </section>
+
+    <section id="view-stats" class="view" hidden>
+      <div class="grid" id="stat-cards"></div>
+      <div class="panel">
+        <div class="row between">
+          <h2>Last search</h2>
+          <button id="run-now" class="small">Run search now</button>
+        </div>
+        <p id="run-msg" class="muted"></p>
+        <div id="run-log"></div>
+      </div>
+    </section>
+
+    <section id="view-settings" class="view" hidden>
+      <form id="settings-form" class="panel narrow">
+        <h2>Settings</h2>
+        <label class="check"><input name="paused" type="checkbox"> Pause automatic applying</label>
+        <label>Applications per day <input name="daily_cap" type="number" min="0" max="100"></label>
+        <label>Lowest salary, USD per year (blank = no floor; jobs without a salary are always kept)
+          <input name="salary_floor_usd_year" type="number" min="0" step="1000"></label>
+        <fieldset>
+          <legend>Places</legend>
+          <label class="check"><input name="remote_worldwide" type="checkbox"> Remote jobs open worldwide</label>
+          <label class="check"><input name="keep_onsite_with_relocation" type="checkbox"> On-site jobs elsewhere that offer relocation</label>
+          <p class="muted">Saudi Arabia and Japan are always searched.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Languages</legend>
+          <label>Japanese <select name="japanese"></select></label>
+          <label>Arabic <select name="arabic"></select></label>
+          <p class="muted">Jobs that need business-level Japanese or fluent Arabic are skipped unless your level is conversational or higher.</p>
+        </fieldset>
+        <label>Companies to never apply to (one per line)
+          <textarea name="blocklist" rows="5"></textarea></label>
+        <button type="submit">Save settings</button>
+        <p id="settings-msg" class="muted"></p>
+      </form>
+    </section>
+
+    <p id="loading" class="muted center" hidden>Loading...</p>
+  </main>
+
+  <dialog id="detail">
+    <div class="dialog-head">
+      <div>
+        <h2 id="d-title"></h2>
+        <p id="d-sub" class="muted"></p>
+      </div>
+      <button class="ghost" id="d-close" aria-label="Close">✕</button>
+    </div>
+    <div class="row wrap" id="d-links"></div>
+    <div class="row wrap">
+      <label>Status <select id="d-status"></select></label>
+    </div>
+    <label>Notes <textarea id="d-notes" rows="3" placeholder="Recruiter name, interview date, anything"></textarea></label>
+    <div class="row"><button id="d-save">Save</button><span id="d-msg" class="muted"></span></div>
+    <div id="d-history" class="muted small-text"></div>
+    <h3>Job description</h3>
+    <div id="d-desc" class="desc">Loading...</div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
