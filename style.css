@@ -67,6 +67,8 @@ details { margin: .5rem 0; } summary { cursor: pointer; color: var(--muted); }
 .tag.region-japan { color: #ff9bb0; border-color: #6b2a3a; }
 .tag.region-worldwide { color: #9ccbff; border-color: #24456b; }
 .tag.flutter { color: #7cd4ff; border-color: #1c4d66; }
+.tag.ready { color: var(--accent); border-color: #1f5f3a; }
+.files { background: var(--bg); border-radius: 8px; padding: .75rem 1rem; margin: .75rem 0; }
 .tag.closed { color: var(--warn); border-color: #5c4510; }
 .reason { display: block; font-size: .8rem; color: var(--warn); margin-top: .35rem; }
 

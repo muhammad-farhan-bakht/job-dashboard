@@ -11,6 +11,7 @@ const state = {
   status: {}, statusSha: null,
   settings: null, settingsSha: null,
   runs: [],
+  tailored: {},
   current: null,
 };
 
@@ -70,12 +71,14 @@ async function writeJson(path, value, sha, message) {
 
 async function loadAll() {
   $("#loading").hidden = false;
-  const [jobs, status, settings, runs] = await Promise.all([
+  const [jobs, status, settings, runs, tailored] = await Promise.all([
     readRaw("data/jobs.json"),
     readWithSha("data/status.json"),
     readWithSha("config/settings.json"),
     readRaw("data/run-log.json").catch(() => []),
+    readRaw("data/tailored.json").catch(() => ({})),
   ]);
+  state.tailored = tailored || {};
   state.jobs = jobs;
   state.status = status.value; state.statusSha = status.sha;
   state.settings = settings.value; state.settingsSha = settings.sha;
@@ -101,6 +104,7 @@ function card(j) {
   const tags = [
     j.region_label && `<span class="tag region-${esc(j.region)}">${esc(j.region_label)}</span>`,
     isFlutter(j) && `<span class="tag flutter">Flutter</span>`,
+    state.tailored[j.id] && `<span class="tag ready">Resume ready</span>`,
     j.salary && `<span class="tag">${esc(j.salary)}</span>`,
     !j.open && `<span class="tag closed">No longer listed</span>`,
   ].filter(Boolean).join("");
@@ -207,6 +211,16 @@ async function openDetail(id) {
     j.apply_url && j.apply_url !== j.url && `<a class="button ghost" href="${esc(j.apply_url)}" target="_blank" rel="noopener">Apply page</a>`,
     `<span class="muted small-text">${esc(j.source)} · ${esc(j.ats)}${j.posted ? " · posted " + esc(j.posted) : ""}</span>`,
   ].filter(Boolean).join("");
+  const tf = state.tailored[id];
+  $("#d-files").innerHTML = tf
+    ? `<b>Tailored for this job</b> <span class="muted small-text">${esc(tf.at.slice(0, 10))}</span><div class="row wrap">` +
+      [["resume_pdf", "Resume PDF"], ["resume_docx", "Resume Word"], ["cover_letter_pdf", "Cover letter PDF"], ["cover_letter_docx", "Cover letter Word"]]
+        .filter(([k]) => tf.files[k])
+        .map(([k, label]) => `<button class="ghost small" data-file="${esc(tf.files[k])}">${label}</button>`).join("") +
+      `</div>${tf.notes ? `<p class="muted small-text">${esc(tf.notes)}</p>` : ""}`
+    : (statusOf(j) === "Ready to apply"
+      ? `<p class="muted small-text">Tailored resume and cover letter will be made in the next daily run (10:07 AM or 6:07 PM Karachi time).</p>`
+      : `<p class="muted small-text">Set this job to "Ready to apply" to get a tailored resume and cover letter.</p>`);
   $("#d-status").innerHTML = STATUSES.map((s) => `<option>${s}</option>`).join("");
   $("#d-status").value = statusOf(j);
   $("#d-notes").value = rec.notes || "";
@@ -336,6 +350,25 @@ document.addEventListener("click", (ev) => {
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Enter" && ev.target.classList?.contains("job")) openDetail(ev.target.dataset.id);
 });
+$("#d-files").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("button[data-file]");
+  if (!btn) return;
+  const path = btn.dataset.file;
+  btn.disabled = true;
+  try {
+    const res = await gh(`/repos/${state.repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}`, { headers: { Accept: "application/vnd.github.raw+json" } });
+    const blob = await res.blob();
+    const type = path.endsWith(".pdf") ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    const url = URL.createObjectURL(new Blob([blob], { type }));
+    const a = document.createElement("a");
+    a.href = url; a.download = path.split("/").pop();
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) {
+    alertBox(`Could not download (${e.message}).`);
+  } finally { btn.disabled = false; }
+});
+function alertBox(msg) { $("#d-msg").textContent = msg; }
 $("#d-close").addEventListener("click", () => $("#detail").close());
 $("#d-save").addEventListener("click", saveStatus);
 $("#settings-form").addEventListener("submit", saveSettings);
