@@ -233,13 +233,13 @@ async function openDetail(id) {
   ].filter(Boolean).join("");
   const tf = state.tailored[id];
   $("#d-files").innerHTML = tf
-    ? `<b>Tailored for this job</b> <span class="muted small-text">${esc(tf.at.slice(0, 10))}</span><div class="row wrap">` +
-      [["resume_pdf", "Resume PDF"], ["resume_docx", "Resume Word"], ["cover_letter_pdf", "Cover letter PDF"], ["cover_letter_docx", "Cover letter Word"]]
+    ? `<b>${tf.quick ? "Standard version (tailored version coming)" : "Tailored for this job"}</b> <span class="muted small-text">${esc(tf.at.slice(0, 10))}</span><div class="row wrap">` +
+      [["resume_pdf", "Resume PDF"], ["cover_letter_pdf", "Cover letter PDF"]]
         .filter(([k]) => tf.files[k])
         .map(([k, label]) => `<button class="ghost small" data-file="${esc(tf.files[k])}">${label}</button>`).join("") +
       `</div>${tf.notes ? `<p class="muted small-text">${esc(tf.notes)}</p>` : ""}`
     : (statusOf(j) === "Ready to apply"
-      ? `<p class="muted small-text">Tailored resume and cover letter will be made in the next daily run (10:07 AM or 6:07 PM Karachi time).</p>`
+      ? `<p class="muted small-text">Your resume and cover letter PDFs are being made now. Reload the page in about 2 minutes. A version tailored to this job follows in the next tailoring run (10:07 AM or 6:07 PM Karachi time).</p>`
       : `<p class="muted small-text">Set this job to "Ready to apply" to get a tailored resume and cover letter.</p>`);
   renderApply(id);
   $("#d-status").innerHTML = STATUSES.map((s) => `<option>${s}</option>`).join("");
