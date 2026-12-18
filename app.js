@@ -116,6 +116,7 @@ function card(j) {
   const tags = [
     j.region_label && `<span class="tag region-${esc(j.region)}">${esc(j.region_label)}</span>`,
     isFlutter(j) && `<span class="tag flutter">Flutter</span>`,
+    (j.flags || []).includes("multi_stack") && `<span class="tag">Mobile, several stacks</span>`,
     state.tailored[j.id] && `<span class="tag ready">Resume ready</span>`,
     appOf(j) && `<span class="tag app-${esc(appOf(j).result)}">${esc(APP_LABEL[appOf(j).result] || appOf(j).result)}</span>`,
     j.salary && `<span class="tag">${esc(j.salary)}</span>`,
@@ -147,7 +148,8 @@ function filteredJobs() {
     if (fs && fs !== "active" && fs !== "all" && s !== fs) return false;
     if (fr && j.region !== fr) return false;
     if (role === "flutter" && !isFlutter(j)) return false;
-    if (role === "android" && isFlutter(j)) return false;
+    if (role === "android" && (isFlutter(j) || (j.flags || []).includes("multi_stack"))) return false;
+    if (role === "mobile" && !(j.flags || []).includes("multi_stack")) return false;
     if (onlyOpen && !j.open && !state.status[j.id]) return false;
     if (q && !`${j.title} ${j.company} ${j.location}`.toLowerCase().includes(q)) return false;
     return true;
