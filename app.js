@@ -239,7 +239,7 @@ async function openDetail(id) {
         .map(([k, label]) => `<button class="ghost small" data-file="${esc(tf.files[k])}">${label}</button>`).join("") +
       `</div>${tf.notes ? `<p class="muted small-text">${esc(tf.notes)}</p>` : ""}`
     : (statusOf(j) === "Ready to apply"
-      ? `<p class="muted small-text">Your resume and cover letter PDFs are being made now. Reload the page in about 2 minutes. A version tailored to this job follows in the next tailoring run (6 AM, 3 PM or 9 PM Karachi time).</p>`
+      ? `<p class="muted small-text">Your resume and cover letter PDFs are being made now. Reload the page in about 2 minutes. A version tailored to this job follows in the next tailoring run (every 3 hours from 6 AM to 9 PM Karachi time).</p>`
       : `<p class="muted small-text">Set this job to "Ready to apply" to get a tailored resume and cover letter.</p>`);
   renderApply(id);
   $("#d-status").innerHTML = STATUSES.map((s) => `<option>${s}</option>`).join("");
