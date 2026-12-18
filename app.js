@@ -340,7 +340,7 @@ async function runNow() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ref: "main" }),
     });
-    msg.textContent = "Search started. It takes about 10 to 20 minutes; reload this page after that.";
+    msg.textContent = "Search started. It usually finishes in 1 to 3 minutes; reload this page after that.";
   } catch (e) {
     msg.textContent = e.status === 403
       ? "Your key can't start runs. Add the permission Actions: Read and write to the token, or run it from the Actions tab on GitHub."
