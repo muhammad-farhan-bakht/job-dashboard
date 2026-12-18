@@ -161,7 +161,7 @@ function renderJobs() {
   $("#count").textContent = `${list.length} of ${state.jobs.length} jobs`;
   $("#job-list").innerHTML = list.length
     ? list.map(card).join("")
-    : `<p class="muted center">${state.jobs.length ? "No jobs match these filters." : "No jobs yet. The first search runs at 6:47 AM Karachi time, or press Run search now on the Stats tab."}</p>`;
+    : `<p class="muted center">${state.jobs.length ? "No jobs match these filters." : "No jobs yet. Searches run every 3 hours from about 7 AM to 1 AM Karachi time, or press Run search now on the Stats tab."}</p>`;
 }
 
 function renderReady() {
@@ -239,7 +239,7 @@ async function openDetail(id) {
         .map(([k, label]) => `<button class="ghost small" data-file="${esc(tf.files[k])}">${label}</button>`).join("") +
       `</div>${tf.notes ? `<p class="muted small-text">${esc(tf.notes)}</p>` : ""}`
     : (statusOf(j) === "Ready to apply"
-      ? `<p class="muted small-text">Your resume and cover letter PDFs are being made now. Reload the page in about 2 minutes. A version tailored to this job follows in the next tailoring run (10:07 AM or 6:07 PM Karachi time).</p>`
+      ? `<p class="muted small-text">Your resume and cover letter PDFs are being made now. Reload the page in about 2 minutes. A version tailored to this job follows in the next tailoring run (6 AM, 3 PM or 9 PM Karachi time).</p>`
       : `<p class="muted small-text">Set this job to "Ready to apply" to get a tailored resume and cover letter.</p>`);
   renderApply(id);
   $("#d-status").innerHTML = STATUSES.map((s) => `<option>${s}</option>`).join("");
