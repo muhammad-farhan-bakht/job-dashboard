@@ -93,6 +93,11 @@ async function loadAll() {
   $("#loading").hidden = true;
 }
 
+const AUTO_ATS = ["greenhouse", "lever", "ashby", "workable"];
+const appOf = (j) => state.applications[j.id] ||
+  (statusOf(j) === "Ready to apply" && !AUTO_ATS.includes(j.ats)
+    ? { result: "manual", reason: "This job isn't on Greenhouse, Lever, Ashby or Workable, so the bot can't fill its form. Download the tailored resume and cover letter above, then open the Apply page and apply yourself. Afterwards set the status to Applied.", form_url: j.apply_url || j.url }
+    : null);
 const statusOf = (j) => state.status[j.id]?.status || j.auto_status || "Found";
 const isFlutter = (j) => (j.flags || []).includes("flutter");
 
@@ -112,7 +117,7 @@ function card(j) {
     j.region_label && `<span class="tag region-${esc(j.region)}">${esc(j.region_label)}</span>`,
     isFlutter(j) && `<span class="tag flutter">Flutter</span>`,
     state.tailored[j.id] && `<span class="tag ready">Resume ready</span>`,
-    state.applications[j.id] && `<span class="tag app-${esc(state.applications[j.id].result)}">${esc(APP_LABEL[state.applications[j.id].result] || state.applications[j.id].result)}</span>`,
+    appOf(j) && `<span class="tag app-${esc(appOf(j).result)}">${esc(APP_LABEL[appOf(j).result] || appOf(j).result)}</span>`,
     j.salary && `<span class="tag">${esc(j.salary)}</span>`,
     !j.open && `<span class="tag closed">No longer listed</span>`,
   ].filter(Boolean).join("");
@@ -252,7 +257,7 @@ async function openDetail(id) {
 
 function renderApply(id) {
   const box = $("#d-apply");
-  const a = state.applications[id];
+  const a = appOf(state.jobs.find((x) => x.id === id) || { id });
   if (!a) { box.hidden = true; box.innerHTML = ""; return; }
   box.hidden = false;
   const missing = (a.missing || []).length
@@ -261,10 +266,10 @@ function renderApply(id) {
   const filled = (a.filled || []).length
     ? `<details><summary>What was filled (${a.filled.length})</summary><ul>${a.filled.map((x) =>
         `<li>${esc(x.question)}: <b>${esc(x.answer)}</b>${x.error ? ` <span class="error">(failed: ${esc(x.error)})</span>` : ""}</li>`).join("")}</ul></details>` : "";
-  box.innerHTML = `<b>Application: ${esc(APP_LABEL[a.result] || a.result)}</b> <span class="muted small-text">${esc((a.at || "").slice(0, 16).replace("T", " "))} UTC</span>
+  box.innerHTML = `<b>Application: ${esc(APP_LABEL[a.result] || a.result)}</b> ${a.at ? `<span class="muted small-text">${esc(a.at.slice(0, 16).replace("T", " "))} UTC</span>` : ""}
     <p class="muted small-text">${esc(a.reason || "")}</p>
     <div class="row wrap">
-      ${a.form_url ? `<a class="button ghost small" href="${esc(a.form_url)}" target="_blank" rel="noopener">Open the form</a>` : ""}
+      ${a.form_url ? `<a class="button ghost small" href="${esc(a.form_url)}" target="_blank" rel="noopener">${a.result === "manual" ? "Open the apply page" : "Open the form"}</a>` : ""}
       ${a.screenshot ? `<button class="ghost small" data-shot="${esc(a.screenshot)}">Show screenshot</button>` : ""}
     </div>${missing}${filled}<div class="shot"></div>`;
 }
@@ -288,7 +293,7 @@ async function saveStatus() {
       state.status = all;
       $("#d-msg").textContent = "Saved.";
       $("#d-history").innerHTML = rec.history.map((h) => `${esc(h.at.slice(0, 10))}: ${esc(h.status)}`).join(" → ");
-      renderJobs();
+      renderJobs(); renderReady(); renderApply(j.id);
       return;
     } catch (e) {
       if (e.status !== 409 && e.status !== 422) { $("#d-msg").textContent = `Could not save (${e.message}).`; return; }
