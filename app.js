@@ -17,6 +17,7 @@ const state = {
   runs: [],
   tailored: {},
   applications: {},
+  requests: { tailor: {}, apply: {} },
   current: null,
 };
 
@@ -76,14 +77,16 @@ async function writeJson(path, value, sha, message) {
 
 async function loadAll() {
   $("#loading").hidden = false;
-  const [jobs, status, settings, runs, tailored, applications] = await Promise.all([
+  const [jobs, status, settings, runs, tailored, applications, requests] = await Promise.all([
     readRaw("data/jobs.json"),
     readWithSha("data/status.json"),
     readWithSha("config/settings.json"),
     readRaw("data/run-log.json").catch(() => []),
     readRaw("data/tailored.json").catch(() => ({})),
     readRaw("data/applications.json").catch(() => ({})),
+    readRaw("data/requests.json").catch(() => ({})),
   ]);
+  state.requests = { tailor: {}, apply: {}, ...(requests || {}) };
   state.applications = applications || {};
   state.tailored = tailored || {};
   state.jobs = jobs;
@@ -161,7 +164,7 @@ function renderJobs() {
   $("#count").textContent = `${list.length} of ${state.jobs.length} jobs`;
   $("#job-list").innerHTML = list.length
     ? list.map(card).join("")
-    : `<p class="muted center">${state.jobs.length ? "No jobs match these filters." : "No jobs yet. Searches run every 3 hours from about 7 AM to 1 AM Karachi time, or press Run search now on the Stats tab."}</p>`;
+    : `<p class="muted center">${state.jobs.length ? "No jobs match these filters." : "No jobs yet. Searches run 6 times a day (about 7 AM to 10 PM Karachi time), or press Run search now on the Stats tab."}</p>`;
 }
 
 function renderReady() {
@@ -231,16 +234,7 @@ async function openDetail(id) {
     j.apply_url && j.apply_url !== j.url && `<a class="button ghost" href="${esc(j.apply_url)}" target="_blank" rel="noopener">Apply page</a>`,
     `<span class="muted small-text">${esc(j.source)} · ${esc(j.ats)}${j.posted ? " · posted " + esc(j.posted) : ""}</span>`,
   ].filter(Boolean).join("");
-  const tf = state.tailored[id];
-  $("#d-files").innerHTML = tf
-    ? `<b>${tf.quick ? "Standard version (tailored version coming)" : "Tailored for this job"}</b> <span class="muted small-text">${esc(tf.at.slice(0, 10))}</span><div class="row wrap">` +
-      [["resume_pdf", "Resume PDF"], ["cover_letter_pdf", "Cover letter PDF"]]
-        .filter(([k]) => tf.files[k])
-        .map(([k, label]) => `<button class="ghost small" data-file="${esc(tf.files[k])}">${label}</button>`).join("") +
-      `</div>${tf.notes ? `<p class="muted small-text">${esc(tf.notes)}</p>` : ""}`
-    : (statusOf(j) === "Ready to apply"
-      ? `<p class="muted small-text">Your resume and cover letter PDFs are being made now. Reload the page in about 2 minutes. A version tailored to this job follows in the next tailoring run (every 3 hours from 6 AM to 9 PM Karachi time).</p>`
-      : `<p class="muted small-text">Set this job to "Ready to apply" to get a tailored resume and cover letter.</p>`);
+  renderFiles(id);
   renderApply(id);
   $("#d-status").innerHTML = STATUSES.map((s) => `<option>${s}</option>`).join("");
   $("#d-status").value = statusOf(j);
@@ -257,11 +251,69 @@ async function openDetail(id) {
   }
 }
 
+const fmtTime = (iso) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+// A request is waiting while it is newer than the result it asked for.
+const tailorPending = (id) => { const r = state.requests.tailor[id]; const t = state.tailored[id];
+  return r && (!t || t.quick || t.at < r.at) ? r : null; };
+const applyPending = (id) => { const r = state.requests.apply[id]; const a = state.applications[id];
+  return r && (!a || (a.at || "") < r.at) ? r : null; };
+
+function renderFiles(id) {
+  const j = state.jobs.find((x) => x.id === id);
+  const tf = state.tailored[id];
+  const ready = statusOf(j) === "Ready to apply";
+  const waiting = tailorPending(id);
+  const tailorBtn = !ready ? "" : waiting
+    ? `<p class="muted small-text">Tailoring requested ${esc(fmtTime(waiting.at))}. Claude usually finishes in 3 to 6 minutes; reload the page after that.</p>`
+    : `<div class="row wrap"><button class="small" data-tailor="${esc(id)}">${tf && !tf.quick ? "Tailor again" : "Tailor resume"}</button>
+       <span class="muted small-text">Claude writes a resume and cover letter for this job (uses your Claude plan).</span></div>`;
+  $("#d-files").innerHTML = (tf
+    ? `<b>${tf.quick ? "Standard version" : "Tailored for this job"}</b> <span class="muted small-text">${esc(tf.at.slice(0, 10))}</span><div class="row wrap">` +
+      [["resume_pdf", "Resume PDF"], ["cover_letter_pdf", "Cover letter PDF"]]
+        .filter(([k]) => tf.files[k])
+        .map(([k, label]) => `<button class="ghost small" data-file="${esc(tf.files[k])}">${label}</button>`).join("") +
+      `</div>${tf.notes && !tf.quick ? `<p class="muted small-text">${esc(tf.notes)}</p>` : ""}`
+    : (ready
+      ? `<p class="muted small-text">Your standard resume and cover letter PDFs are being made now (about 2 minutes).</p>`
+      : `<p class="muted small-text">Set this job to "Ready to apply" to get a resume and cover letter for it.</p>`)) + tailorBtn;
+}
+
+async function addRequest(kind, id) {
+  const j = state.jobs.find((x) => x.id === id);
+  $("#d-msg").textContent = "Sending...";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let fresh;
+    try { fresh = await readWithSha("data/requests.json"); } catch (e) { if (e.status !== 404) throw e; fresh = { value: {}, sha: undefined }; }
+    const all = { tailor: {}, apply: {}, ...fresh.value };
+    all[kind][id] = { at: new Date().toISOString() };
+    try {
+      await writeJson("data/requests.json", all, fresh.sha, `${kind === "tailor" ? "Tailor" : "Apply"}: ${j.company} - ${j.title}`);
+      state.requests = all;
+      $("#d-msg").textContent = kind === "tailor" ? "Tailoring started." : "Applying started. It takes a few minutes; reload after that.";
+      renderFiles(id); renderApply(id);
+      return;
+    } catch (e) {
+      if (e.status !== 409 && e.status !== 422) { $("#d-msg").textContent = `Could not send (${e.message}).`; return; }
+    }
+  }
+  $("#d-msg").textContent = "Could not send, please try again.";
+}
+
 function renderApply(id) {
   const box = $("#d-apply");
-  const a = appOf(state.jobs.find((x) => x.id === id) || { id });
-  if (!a) { box.hidden = true; box.innerHTML = ""; return; }
+  const j = state.jobs.find((x) => x.id === id) || { id };
+  const a = appOf(j);
+  const tf = state.tailored[id];
+  const canAuto = statusOf(j) === "Ready to apply" && AUTO_ATS.includes(j.ats) && tf && a?.result !== "submitted";
+  const waiting = applyPending(id);
+  const live = state.settings?.apply?.mode === "live";
+  const applyBtn = !canAuto ? "" : waiting
+    ? `<p class="muted small-text">Apply requested ${esc(fmtTime(waiting.at))}. The bot usually finishes in 3 to 5 minutes; reload the page after that.</p>`
+    : `<div class="row wrap"><button class="small" data-apply="${esc(id)}">Auto apply</button>
+       <span class="muted small-text">${live ? "The bot fills this form and submits it" : "Dry run: the bot fills the form but does not submit"} with the ${tf.quick ? "standard" : "tailored"} files. It doesn't use your Claude plan.</span></div>`;
+  if (!a && !applyBtn) { box.hidden = true; box.innerHTML = ""; return; }
   box.hidden = false;
+  if (!a) { box.innerHTML = applyBtn; return; }
   const missing = (a.missing || []).length
     ? `<p><b>Questions with no saved answer:</b></p><ul>${a.missing.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>
        <p class="muted small-text">Add answers in Settings → "Answers to other questions", as: question = answer. The next run fills them in.</p>` : "";
@@ -273,7 +325,7 @@ function renderApply(id) {
     <div class="row wrap">
       ${a.form_url ? `<a class="button ghost small" href="${esc(a.form_url)}" target="_blank" rel="noopener">${a.result === "manual" ? "Open the apply page" : "Open the form"}</a>` : ""}
       ${a.screenshot ? `<button class="ghost small" data-shot="${esc(a.screenshot)}">Show screenshot</button>` : ""}
-    </div>${missing}${filled}<div class="shot"></div>`;
+    </div>${applyBtn}${missing}${filled}<div class="shot"></div>`;
 }
 
 async function saveStatus() {
@@ -295,7 +347,7 @@ async function saveStatus() {
       state.status = all;
       $("#d-msg").textContent = "Saved.";
       $("#d-history").innerHTML = rec.history.map((h) => `${esc(h.at.slice(0, 10))}: ${esc(h.status)}`).join(" → ");
-      renderJobs(); renderReady(); renderApply(j.id);
+      renderJobs(); renderReady(); renderFiles(j.id); renderApply(j.id);
       return;
     } catch (e) {
       if (e.status !== 409 && e.status !== 422) { $("#d-msg").textContent = `Could not save (${e.message}).`; return; }
@@ -428,6 +480,16 @@ $("#d-apply").addEventListener("click", async (ev) => {
   } catch (e) {
     alertBox(`Could not load the screenshot (${e.message}).`);
   } finally { btn.disabled = false; }
+});
+document.querySelector("#detail").addEventListener("click", async (ev) => {
+  const t = ev.target.closest("button[data-tailor]");
+  const a = ev.target.closest("button[data-apply]");
+  if (!t && !a) return;
+  const btn = t || a;
+  if (a && state.settings?.apply?.mode === "live" && !confirm("Submit a real application to this company now?")) return;
+  btn.disabled = true;
+  try { await addRequest(t ? "tailor" : "apply", btn.dataset.tailor || btn.dataset.apply); }
+  catch (e) { alertBox(`Could not send (${e.message}).`); btn.disabled = false; }
 });
 function alertBox(msg) { $("#d-msg").textContent = msg; }
 $("#d-close").addEventListener("click", () => $("#detail").close());
